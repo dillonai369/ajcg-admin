@@ -3,7 +3,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { getProperties, createProperty } from "@/lib/data";
 import { slugify } from "@/lib/utils";
 import { requireApproved } from "@/lib/access";
-import { cleanPropertyInput, readJsonBody } from "@/lib/validate";
+import { isDuplicateError, cleanPropertyInput, readJsonBody } from "@/lib/validate";
 import { audit } from "@/lib/audit";
 import { withListingSeoDefaults } from "@/lib/listing-seo";
 import type { Property } from "@/lib/types";
@@ -40,6 +40,12 @@ export async function POST(req: Request) {
     return NextResponse.json(created, { status: 201 });
   } catch (err: unknown) {
     console.error("POST /api/properties failed:", err);
+    if (isDuplicateError(err)) {
+      return NextResponse.json(
+        { error: "A listing with this name already exists. Open that one to edit it, or change the name slightly." },
+        { status: 409 },
+      );
+    }
     return NextResponse.json({ error: "Could not create listing" }, { status: 400 });
   }
 }

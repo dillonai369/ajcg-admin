@@ -12,9 +12,12 @@ import { NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
 import { requireApproved } from "@/lib/access";
 
-// Claude Fable 5 — Anthropic's most capable generally-available model, per
-// Dillon's standing preference to always use the top-tier model.
-const MODEL = "claude-fable-5";
+// Anthropic's most capable generally-available model, per Dillon's standing
+// preference to always use the top tier. The ID is the one published on
+// Anthropic's models page (checked 2026-11-30); the old value "claude-fable-5"
+// was never confirmed to exist. Set ANTHROPIC_MODEL in Vercel to change it
+// without a code change.
+const MODEL = process.env.ANTHROPIC_MODEL || "claude-fable-5-2";
 
 // Simple in-memory rate limit: max N generations per user per rolling window.
 // Resets on cold start, which is fine — it exists to stop runaway loops, not
@@ -55,7 +58,7 @@ export async function POST(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: "ANTHROPIC_API_KEY not set in .env.local. Add it and restart the dev server." },
+      { error: "AI assist isn't set up on this deployment (missing API key)." },
       { status: 503 },
     );
   }
@@ -94,6 +97,11 @@ export async function POST(req: Request) {
     // Log the real upstream error server-side; return a generic message so
     // Anthropic API internals never reach the browser.
     console.error("POST /api/ai — Claude request failed:", err);
+    // A wrong/retired model id is a setup problem, not something retrying fixes — say so.
+    const status = (err as { status?: number } | null)?.status;
+    if (status === 404) {
+      return NextResponse.json({ error: "AI assist is misconfigured (model not available). Tell Dillon." }, { status: 502 });
+    }
     return NextResponse.json({ error: "AI request failed. Please try again." }, { status: 502 });
   }
 }

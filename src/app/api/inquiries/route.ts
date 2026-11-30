@@ -3,17 +3,16 @@ import { createInquiry, getInquiries, logActivity, type Inquiry } from "@/lib/da
 import { requireApproved } from "@/lib/access";
 import { screenSubmission, clientIpFrom } from "@/lib/spam";
 import { FORM_TYPES, humanizeKey } from "@/lib/lead-forms";
-import { notifyNewLead } from "@/lib/notify";
 
 /**
  * POST /api/inquiries — public. Called by SmartForm on every lead form.
  *
  * Writes a structured inquiry row (name/email/phone in columns, every other
- * field in `details` jsonb, plus form type, page, referrer, UTM, consent) and
- * then notifies the brokers by email if RESEND_API_KEY is configured.
+ * field in `details` jsonb, plus form type, page, referrer, UTM, consent).
+ * The team is alerted through GoHighLevel (see /api/lead), not from here.
  *
- * GET /api/inquiries — admin only. Returns leads for the inbox, with optional
- * ?status=, ?type=, ?q= filters.
+ * GET /api/inquiries — admin only. Returns leads for the admin's lead log,
+ * with optional ?type= and ?q= filters.
  */
 function slugOrUndefined(v: unknown): string | undefined {
   const s = typeof v === "string" ? v.trim() : "";
@@ -115,23 +114,18 @@ export async function POST(req: NextRequest) {
   try {
     const row = await createInquiry(inquiry);
 
-    // Audit log + broker email run AFTER the response is sent, via Next's
-    // after(): the visitor isn't kept waiting on Resend, and Vercel keeps the
-    // function alive until these finish (a bare fire-and-forget promise can be
-    // killed the moment the response goes out). Failures are logged, never
-    // surfaced — the lead is already saved.
-    after(async () => {
-      await Promise.allSettled([
-        logActivity({
-          kind: "inquiry.created",
-          entity: row.id ? `inquiry:${row.id}` : "inquiry",
-          actor: "Visitor",
-          summary: `New ${formType.replace(/_/g, " ")} lead from ${name}`,
-          metadata: { form_type: formType, email: row.email, phone: row.phone },
-        }),
-        notifyNewLead(row).catch((err) => console.error("notifyNewLead failed:", err)),
-      ]);
-    });
+    // The activity-log line is written AFTER the response is sent, via Next's
+    // after(): the visitor isn't kept waiting, and Vercel keeps the function
+    // alive until it finishes. A failure is ignored — the lead is already saved.
+    after(() =>
+      logActivity({
+        kind: "inquiry.created",
+        entity: row.id ? `inquiry:${row.id}` : "inquiry",
+        actor: "Visitor",
+        summary: `New ${formType.replace(/_/g, " ")} lead from ${name}`,
+        metadata: { form_type: formType, email: row.email, phone: row.phone },
+      }).catch(() => {}),
+    );
 
     return NextResponse.json({ ok: true, id: row.id ?? null }, { status: 201 });
   } catch (err: unknown) {
@@ -148,7 +142,6 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   try {
     const rows = await getInquiries({
-      status: sp.get("status") || undefined,
       formType: sp.get("type") || undefined,
       search: sp.get("q") || undefined,
       limit: Math.min(parseInt(sp.get("limit") || "500", 10) || 500, 2000),

@@ -8,6 +8,7 @@ import { Field, FieldInput, FieldSelect, FieldTextarea, FieldLabel } from "@/com
 import { initials, resolveImageUrl } from "@/lib/utils";
 import DeleteButton from "@/components/DeleteButton";
 import { uploadImage } from "@/lib/client-upload";
+import { BROKER_TITLES } from "@/lib/broker-titles";
 
 // Lightweight property shape used for the read-only "Recent transactions"
 // preview — pulled from listings where this broker is in broker_slugs.
@@ -21,15 +22,7 @@ type PropertyOption = {
   broker_slugs?: string[];
 };
 
-const TITLE_OPTIONS = [
-  "Founder · Multifamily Broker",
-  "Partner / Broker",
-  "Senior Broker",
-  "Commercial Broker",
-  "Commercial Broker · Deal Operations Manager",
-  "Associate Broker",
-  "Data Analyst",
-];
+const TITLE_OPTIONS: string[] = [...BROKER_TITLES];
 
 export default function BrokerEditor({
   initial,
@@ -73,7 +66,10 @@ export default function BrokerEditor({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      if (!res.ok) throw new Error((await res.json()).error || "Save failed");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Save failed (${res.status})`);
+      }
       setSavedAt(new Date().toLocaleTimeString());
     } catch (e) {
       setError((e as Error).message);
@@ -116,7 +112,7 @@ export default function BrokerEditor({
 
   return (
     <>
-      <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between">
+      <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <Link href="/admin/brokers" className="btn-ghost p-2 rounded-lg inline-flex">
             <ArrowLeft className="w-4 h-4" />
@@ -124,7 +120,7 @@ export default function BrokerEditor({
           <div>
             <h1 className="text-lg font-semibold">Edit broker profile</h1>
             <p className="text-xs text-slate-500">
-              Updates publish to ajcommercialgroup.com/brokers within 30 seconds
+              Changes show on the Our Team page and this broker&apos;s profile as soon as you save
             </p>
           </div>
         </div>
@@ -140,7 +136,7 @@ export default function BrokerEditor({
             }}
             className="btn-ghost text-sm px-3 py-2 rounded-lg"
           >
-            Preview
+            View on site
           </button>
           <button
             type="button"
@@ -148,7 +144,7 @@ export default function BrokerEditor({
             disabled={saving}
             className="btn-primary text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Save changes"}
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </header>
@@ -265,16 +261,16 @@ export default function BrokerEditor({
               <Field label="Certifications / designations"><FieldInput value={form.certifications ?? ""} onChange={(e) => patch({ certifications: e.target.value })} /></Field>
             </div>
             <div>
-              <Field label="Languages"><FieldInput value={form.languages ?? "English"} onChange={(e) => patch({ languages: e.target.value })} /></Field>
+              <Field label="Languages"><FieldInput value={form.languages ?? ""} onChange={(e) => patch({ languages: e.target.value })} placeholder="e.g. English, Spanish" /></Field>
             </div>
           </div>
 
           <div className="card p-6">
-            <div className="section-header"><TrendingUp className="w-4 h-4" /> Recent transactions</div>
+            <div className="section-header"><TrendingUp className="w-4 h-4" /> Transactions ({assignedListings.length})</div>
             <p className="text-xs text-slate-500 -mt-3 mb-4">
               These are listings where this broker is assigned. To add a deal, open the listing in
               <strong> Listings</strong> and add the broker there. To remove one, unassign the broker on
-              the listing. Changes show on the public profile within ~30 seconds.
+              the listing. Changes show on the public profile right away.
             </p>
 
             {assignedListings.length ? (
@@ -300,6 +296,19 @@ export default function BrokerEditor({
               </p>
             )}
           </div>
+
+          <div className="flex items-center justify-end gap-3">
+            {savedAt ? <span className="text-xs text-emerald-600">Saved at {savedAt}</span> : null}
+            {error ? <span className="text-xs text-red-600">{error}</span> : null}
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="btn-primary text-sm px-5 py-2.5 rounded-lg font-medium disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
         </div>
 
         <div className="space-y-4">
@@ -310,7 +319,7 @@ export default function BrokerEditor({
               Show on team page
             </label>
             <label className="flex items-center gap-2 text-sm mb-2">
-              <input type="checkbox" checked={form.feature_on_homepage ?? form.is_partner} onChange={(e) => patch({ feature_on_homepage: e.target.checked })} />
+              <input type="checkbox" checked={form.feature_on_homepage ?? false} onChange={(e) => patch({ feature_on_homepage: e.target.checked })} />
               Feature on homepage
             </label>
             <label className="flex items-center gap-2 text-sm">
@@ -321,7 +330,7 @@ export default function BrokerEditor({
 
           <div className="card p-5">
             <h4 className="font-semibold text-sm mb-3">Team page order</h4>
-            <p className="text-xs text-slate-500 mb-3">Lower numbers display first on /brokers</p>
+            <p className="text-xs text-slate-500 mb-3">Lower numbers show first on the Our Team page</p>
             <FieldInput
               type="number"
               value={String(form.display_order ?? 0)}
@@ -339,7 +348,7 @@ export default function BrokerEditor({
             <div className="grid grid-cols-2 gap-3 text-sm">
               <Field label="Total $ closed"><FieldInput value={form.total_closed ?? ""} onChange={(e) => patch({ total_closed: e.target.value })} placeholder="$80M+" /></Field>
               <Field label="Units sold"><FieldInput value={form.units_sold ?? ""} onChange={(e) => patch({ units_sold: e.target.value })} placeholder="450+" /></Field>
-              <Field label="Deals closed"><FieldInput value={String(form.deals_closed ?? form.track_record?.length ?? "")} onChange={(e) => patch({ deals_closed: e.target.value })} /></Field>
+              <Field label="Deals closed"><FieldInput value={String(form.deals_closed ?? "")} onChange={(e) => patch({ deals_closed: e.target.value })} placeholder={String(assignedListings.length || "")} /></Field>
               <Field label="Avg. days on market"><FieldInput value={String(form.avg_days_on_market ?? "")} onChange={(e) => patch({ avg_days_on_market: e.target.value })} /></Field>
             </div>
           </div>
@@ -348,7 +357,8 @@ export default function BrokerEditor({
             endpoint={`/api/brokers/${form.slug}`}
             label={form.name}
             what="broker"
-            consequence="Their profile page and team card come off the website; listings they were on simply stop showing them. To only hide them, untick “Show on team page” instead."
+            consequence="Their profile page and team card come off the website; listings they were on simply stop showing them."
+            hideHint="To hide them without deleting, untick “Show on team page” instead."
             redirectTo="/admin/brokers"
           />
         </div>

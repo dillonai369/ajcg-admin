@@ -2,10 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { getInquiries } from "@/lib/data";
 import { requireApproved } from "@/lib/access";
 import { formTypeLabel } from "@/lib/lead-forms";
-import { leadDetails, leadNote, statusLabel } from "@/lib/inquiry-ui";
+import { leadDetails, leadNote } from "@/lib/inquiry-ui";
 
 /**
- * GET /api/inquiries/export?status=&type=&q= — admin only.
+ * GET /api/inquiries/export?type=&q= — admin only.
  * Streams every matching lead as CSV: fixed columns first, then one column
  * per distinct detail label found across the export, so a valuation's unit
  * count and a buyer's target areas each get their own column in Excel.
@@ -23,7 +23,6 @@ export async function GET(req: NextRequest) {
 
   const sp = req.nextUrl.searchParams;
   const rows = await getInquiries({
-    status: sp.get("status") || undefined,
     formType: sp.get("type") || undefined,
     search: sp.get("q") || undefined,
     limit: 2000,
@@ -37,9 +36,9 @@ export async function GET(req: NextRequest) {
   });
 
   const header = [
-    "Received", "Name", "Email", "Phone", "Form", "Status", "Assigned to",
+    "Received", "Name", "Email", "Phone", "Form",
     "Listing", "Broker requested", "SMS consent", "Note", ...detailCols,
-    "Internal notes", "Submitted from", "Referrer", "UTM source", "UTM medium", "UTM campaign", "ID",
+    "Submitted from", "Referrer", "UTM source", "UTM medium", "UTM campaign", "ID",
   ];
 
   const lines = [header.map(csvCell).join(",")];
@@ -47,10 +46,10 @@ export async function GET(req: NextRequest) {
     lines.push(
       [
         r.created_at ? new Date(r.created_at).toLocaleString("en-US", { timeZone: "America/Chicago" }) : "",
-        r.name, r.email, r.phone, formTypeLabel(r.form_type || r.source), statusLabel(r.status), r.assigned_to,
+        r.name, r.email, r.phone, formTypeLabel(r.form_type || r.source),
         r.property_slug, r.broker_slug, r.sms_consent ? "Yes" : "", leadNote(r),
         ...detailCols.map((c) => d[c] ?? ""),
-        r.notes, r.page_url, r.referrer, r.utm_source, r.utm_medium, r.utm_campaign, r.id,
+        r.page_url, r.referrer, r.utm_source, r.utm_medium, r.utm_campaign, r.id,
       ]
         .map(csvCell)
         .join(","),

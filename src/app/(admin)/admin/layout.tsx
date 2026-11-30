@@ -6,6 +6,10 @@ import { ensureAndGetUserAccess } from "@/lib/access";
 
 export const dynamic = "force-dynamic";
 
+// Admin tabs used to carry the public site's title ("… Chicagoland Multifamily
+// Advisors"), so they were indistinguishable from the website in the tab bar.
+export const metadata = { title: "AJ Commercial Admin" };
+
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   // Clerk middleware has already enforced sign-in for /admin/*.
   // Now layer on the admin-approval gate: only `approved` users get in.

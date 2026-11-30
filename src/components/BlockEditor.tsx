@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   AlignLeft,
   Heading2,
@@ -13,8 +14,12 @@ import {
   GripVertical,
   Copy,
   Trash2,
+  Upload,
+  X,
 } from "lucide-react";
 import type { PostBlock, PostBlockType } from "@/lib/types";
+import { uploadImage } from "@/lib/client-upload";
+import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
 
 function genId() {
   return Math.random().toString(36).slice(2, 10);
@@ -77,6 +82,34 @@ export default function BlockEditor({
   function remove(id: string) {
     onChange(blocks.filter((b) => b.id !== id));
   }
+  // Photo uploads for image + gallery blocks. These blocks used to accept a
+  // pasted URL only (image) or nothing at all (gallery showed three empty
+  // tiles with no way to fill them), so they were effectively unusable.
+  const [uploadingId, setUploadingId] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<{ id: string; message: string } | null>(null);
+
+  async function uploadInto(block: PostBlock, files: FileList | null) {
+    const picked = Array.from(files ?? []);
+    if (!picked.length) return;
+    setUploadingId(block.id);
+    setUploadError(null);
+    const urls: string[] = [];
+    const failed: string[] = [];
+    for (const file of picked) {
+      try {
+        urls.push(await uploadImage(file, "blog-images"));
+      } catch (err) {
+        failed.push(`${file.name}: ${(err as Error).message}`);
+      }
+    }
+    if (urls.length) {
+      if (block.type === "gallery") update(block.id, { images: [...(block.images ?? []).filter(Boolean), ...urls] });
+      else update(block.id, { url: urls[0] });
+    }
+    if (failed.length) setUploadError({ id: block.id, message: failed.join(" ") });
+    setUploadingId(null);
+  }
+
   function duplicate(id: string) {
     const idx = blocks.findIndex((b) => b.id === id);
     if (idx === -1) return;
@@ -106,8 +139,8 @@ export default function BlockEditor({
             </div>
 
             {b.type === "paragraph" ? (
-              <textarea
-                className="w-full text-sm leading-relaxed focus:outline-none resize-none"
+              <AutoGrowTextarea
+                className="w-full text-sm leading-relaxed focus:outline-none"
                 rows={3}
                 value={b.text ?? ""}
                 onChange={(e) => update(b.id, { text: e.target.value })}
@@ -126,12 +159,28 @@ export default function BlockEditor({
 
             {b.type === "image" ? (
               <div>
-                <input
-                  className="field-input mb-2"
-                  value={b.url ?? ""}
-                  onChange={(e) => update(b.id, { url: e.target.value })}
-                  placeholder="Image URL…"
-                />
+                <div className="flex gap-2 mb-2">
+                  <input
+                    className="field-input"
+                    value={b.url ?? ""}
+                    onChange={(e) => update(b.id, { url: e.target.value })}
+                    placeholder="Upload a photo, or paste an image URL…"
+                  />
+                  <label className="text-xs border border-slate-200 rounded-lg px-3 flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 whitespace-nowrap">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      disabled={uploadingId === b.id}
+                      onChange={(e) => {
+                        void uploadInto(b, e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    <Upload className="w-3.5 h-3.5" /> {uploadingId === b.id ? "Uploading…" : "Upload"}
+                  </label>
+                </div>
+                {uploadError?.id === b.id ? <div className="text-xs text-red-600 mb-2">{uploadError.message}</div> : null}
                 {b.url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={b.url} alt="" className="rounded-lg mb-2 w-full max-h-72 object-cover" />
@@ -148,22 +197,47 @@ export default function BlockEditor({
             ) : null}
 
             {b.type === "gallery" ? (
-              <div className="grid grid-cols-3 gap-2">
-                {(b.images && b.images.length ? b.images : ["", "", ""]).map((src, i) => (
-                  <div key={i} className="photo-thumb">
-                    {src ? (
-                      // eslint-disable-next-line @next/next/no-img-element
+              <div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(b.images ?? []).filter(Boolean).map((src, i) => (
+                    <div key={`${src}-${i}`} className="photo-thumb">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={src} alt="" />
-                    ) : null}
-                  </div>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => update(b.id, { images: (b.images ?? []).filter((_, idx) => idx !== i) })}
+                        title="Remove photo"
+                        aria-label="Remove photo"
+                        className="absolute top-1 right-1 bg-black/60 hover:bg-black/80 text-white p-1 rounded z-10"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                  <label className="photo-thumb !bg-none border-2 border-dashed border-slate-300 flex flex-col items-center justify-center gap-1 text-xs text-slate-500 cursor-pointer hover:bg-slate-50" style={{ background: "white" }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="hidden"
+                      disabled={uploadingId === b.id}
+                      onChange={(e) => {
+                        void uploadInto(b, e.target.files);
+                        e.target.value = "";
+                      }}
+                    />
+                    <Upload className="w-4 h-4" />
+                    {uploadingId === b.id ? "Uploading…" : "Add photos"}
+                  </label>
+                </div>
+                {uploadError?.id === b.id ? <div className="text-xs text-red-600 mt-2">{uploadError.message}</div> : null}
               </div>
             ) : null}
 
             {b.type === "quote" ? (
               <div className="border-l-4 border-amber-400 pl-3">
-                <textarea
-                  className="w-full text-base italic focus:outline-none resize-none"
+                <AutoGrowTextarea
+                  className="w-full text-base italic focus:outline-none"
                   rows={2}
                   value={b.text ?? ""}
                   onChange={(e) => update(b.id, { text: e.target.value })}
@@ -179,8 +253,8 @@ export default function BlockEditor({
             ) : null}
 
             {b.type === "list" ? (
-              <textarea
-                className="w-full text-sm focus:outline-none resize-none"
+              <AutoGrowTextarea
+                className="w-full text-sm focus:outline-none"
                 rows={4}
                 value={b.text ?? ""}
                 onChange={(e) => update(b.id, { text: e.target.value })}

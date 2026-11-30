@@ -1,9 +1,9 @@
 import Link from "next/link";
-import { Mail, Building2, FileText, UsersRound, Inbox, Activity } from "lucide-react";
+import { Mail, Building2, FileText, UsersRound, Activity } from "lucide-react";
 import { getBrokers, getProperties, getPosts, getInquiries, getRecentActivity, type Inquiry } from "@/lib/data";
 import { getClerkIdentity } from "@/lib/access";
 import { formTypeLabel } from "@/lib/lead-forms";
-import { statusPill, statusLabel, formatWhen, leadSummary } from "@/lib/inquiry-ui";
+import { formatWhen, leadSummary } from "@/lib/inquiry-ui";
 import StatCard from "@/components/StatCard";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export default async function OverviewPage() {
   const activeListings = properties.filter((p) => activeStatuses.has((p.status || "").toLowerCase())).length;
   const soldListings = properties.filter((p) => (p.status || "").toLowerCase() === "sold").length;
   const publishedPosts = posts.filter((p) => (p.status || "").toLowerCase() === "published").length;
-  const newInquiries = inquiries.filter((i) => (i.status || "new") === "new").length;
+  const draftListings = properties.length - soldListings - activeListings;
 
   // Leads over the last 30 days, by the form they came from.
   const since30 = Date.now() - 30 * 24 * 3600 * 1000;
@@ -75,11 +75,6 @@ export default async function OverviewPage() {
           <h1 className="text-xl font-semibold">{greeting}, {firstName}</h1>
           <p className="text-sm text-slate-500">Here&apos;s what&apos;s happening on ajcommercialgroup.com</p>
         </div>
-        {newInquiries > 0 ? (
-          <Link href="/admin/inquiries?status=new" className="btn-primary text-sm px-4 py-2 rounded-lg flex items-center gap-1.5">
-            <Inbox className="w-4 h-4" /> {newInquiries} new lead{newInquiries === 1 ? "" : "s"}
-          </Link>
-        ) : null}
       </header>
 
       <div className="p-8">
@@ -88,13 +83,13 @@ export default async function OverviewPage() {
             label="Listings"
             value={properties.length}
             icon={Building2}
-            hint={`${soldListings} sold · ${activeListings} active`}
+            hint={`${soldListings} sold · ${activeListings} active${draftListings > 0 ? ` · ${draftListings} hidden (draft)` : ""}`}
           />
           <StatCard
             label="Leads"
             value={inquiries.length}
             icon={Mail}
-            hint={`${newInquiries} new · ${recent30.length} in last 30 days`}
+            hint={`${recent30.length} in the last 30 days`}
           />
           <StatCard
             label="Brokers"
@@ -199,12 +194,12 @@ export default async function OverviewPage() {
               ) : (
                 inquiries.slice(0, 6).map((q) => (
                   <Link key={q.id || q.email} href={`/admin/inquiries/${q.id}`} className="block px-5 py-3 text-sm hover:bg-slate-50">
-                    <div className="flex items-center justify-between mb-0.5">
-                      <div className="font-medium">{q.name}</div>
-                      <span className={`pill ${statusPill(q.status)}`}>{statusLabel(q.status)}</span>
+                    <div className="flex items-center justify-between gap-3 mb-0.5">
+                      <div className="font-medium truncate">{q.name}</div>
+                      <span className="text-xs text-slate-400 whitespace-nowrap">{formatWhen(q.created_at)}</span>
                     </div>
                     <div className="text-xs text-slate-500 mb-1">
-                      {formTypeLabel(q.form_type || q.source)} · {formatWhen(q.created_at)}
+                      {formTypeLabel(q.form_type || q.source)}
                       {q.property_slug ? ` · ${q.property_slug}` : ""}
                     </div>
                     {leadSummary(q) ? <div className="text-xs text-slate-600 line-clamp-2">{leadSummary(q)}</div> : null}

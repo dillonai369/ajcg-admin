@@ -15,6 +15,12 @@ function slugify(s: string) {
     .slice(0, 80);
 }
 
+/** Turn a failed API response into the sentence the server sent, not a JSON blob. */
+async function readError(r: Response, fallback: string): Promise<string> {
+  const body = (await r.json().catch(() => null)) as { error?: string } | null;
+  return body?.error || `${fallback} (${r.status})`;
+}
+
 export default function NewPostForm() {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -38,12 +44,13 @@ export default function NewPostForm() {
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError(null);
     setUploading(true);
     try {
       const url = await uploadImage(file, "blog-images");
       setHeroImage(url);
     } catch (err) {
-      alert(`Upload failed: ${err instanceof Error ? err.message : err}`);
+      setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -84,8 +91,10 @@ export default function NewPostForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error(await r.text());
-      router.push(`/admin/blog/${slug}`);
+      if (!r.ok) throw new Error(await readError(r, "Could not create the post"));
+      // Use the address the server actually saved under.
+      const created = (await r.json().catch(() => null)) as { slug?: string } | null;
+      router.push(`/admin/blog/${created?.slug || slug}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -102,7 +111,7 @@ export default function NewPostForm() {
           </Link>
           <div>
             <h1 className="text-lg font-semibold">New post</h1>
-            <p className="text-xs text-slate-500">Start a blog post. You can fill in block-based content after saving.</p>
+            <p className="text-xs text-slate-500">Start a blog post. You add the full article on the next screen.</p>
           </div>
         </div>
         <button onClick={handleSave} disabled={saving || uploading} className="btn-primary text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-50">
@@ -133,7 +142,7 @@ export default function NewPostForm() {
                 <>
                   <Upload className="w-7 h-7 mx-auto text-slate-400 mb-2" />
                   <div className="text-sm font-medium">{uploading ? "Uploading..." : "Click to upload hero image"}</div>
-                  <div className="text-xs text-slate-500 mt-1">Recommended 1600×900</div>
+                  <div className="text-xs text-slate-500 mt-1">JPG or PNG · at least 1000px wide · large photos are resized automatically</div>
                 </>
               )}
             </label>
@@ -158,9 +167,8 @@ export default function NewPostForm() {
             <h4 className="font-semibold text-sm mb-3">Save</h4>
             <label className="field-label">Status</label>
             <select className="field-input mb-3" value={form.status} onChange={(e) => patch("status", e.target.value)}>
-              <option value="draft">Draft (not visible to public)</option>
-              <option value="published">Publish now</option>
-              <option value="scheduled">Scheduled (set date in editor)</option>
+              <option value="draft">Draft (not on the website)</option>
+              <option value="published">Published</option>
             </select>
             <label className="field-label">Category</label>
             <select className="field-input mb-4" value={form.category} onChange={(e) => patch("category", e.target.value)}>
@@ -184,7 +192,7 @@ export default function NewPostForm() {
           </div>
           <div className="card p-5">
             <h4 className="font-semibold text-sm mb-2">What happens next</h4>
-            <p className="text-xs text-slate-500">After saving, you&apos;ll land on the block-based editor where you can add paragraphs, headings, photo galleries, quotes, and lists. Published posts appear on /blog within 60 seconds.</p>
+            <p className="text-xs text-slate-500">After saving, you&apos;ll land on the block-based editor where you can add paragraphs, headings, photo galleries, quotes, and lists. A published post is on the blog as soon as it&apos;s saved.</p>
           </div>
         </div>
       </form>

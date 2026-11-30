@@ -5,7 +5,7 @@ import { getInquiry, getBrokers } from "@/lib/data";
 import { supabaseAdmin, isSupabaseConfigured } from "@/lib/supabase";
 import { formTypeLabel } from "@/lib/lead-forms";
 import { formatWhen, leadDetails, leadNote } from "@/lib/inquiry-ui";
-import InquiryWorkflow from "./InquiryWorkflow";
+import DeleteButton from "@/components/DeleteButton";
 
 export const dynamic = "force-dynamic";
 
@@ -137,14 +137,25 @@ export default async function InquiryDetailPage({ params }: { params: Promise<{ 
           ) : null}
         </div>
 
-        <InquiryWorkflow
-          id={lead.id as string}
-          initialStatus={lead.status || "new"}
-          initialAssignedTo={lead.assigned_to || ""}
-          initialNotes={lead.notes || ""}
-          brokers={brokers.map((b) => ({ slug: b.slug, name: b.name }))}
-          updatedLabel={lead.updated_at ? formatWhen(lead.updated_at) : null}
-        />
+        {/* Read-only on purpose: leads are worked in GoHighLevel. The only
+            action here is removing junk (spam, duplicates, test entries). */}
+        <div className="space-y-4">
+          <div className="card p-5">
+            <h3 className="font-semibold text-sm mb-2">Following up</h3>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              This is a record of what came in through the website. The same lead was sent to GoHighLevel when it
+              was submitted — track calls, status and notes there.
+            </p>
+          </div>
+          <DeleteButton
+            endpoint={`/api/inquiries/${lead.id}`}
+            label={lead.name}
+            what="lead"
+            consequence="It is removed from this log only — the copy in GoHighLevel is not touched."
+            hideHint="Use this for spam, duplicates and test entries."
+            redirectTo="/admin/inquiries"
+          />
+        </div>
       </div>
     </>
   );

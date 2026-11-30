@@ -30,7 +30,14 @@ export async function PUT(req: Request, ctx: Ctx) {
   const body = await readJsonBody(req);
   if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   try {
-    const updated = await savePost(slug, cleanPostInput(body));
+    const clean = cleanPostInput(body);
+    // First time a post goes live it gets its publish date (see POST /api/posts).
+    if (clean.status === "published" && !clean.published_at) {
+      const existing = await getPost(slug);
+      if (existing && !existing.published_at) clean.published_at = new Date().toISOString();
+      else delete clean.published_at; // keep the stored date; never blank it
+    }
+    const updated = await savePost(slug, clean);
     if (!updated) return NextResponse.json({ error: "Not found" }, { status: 404 });
     invalidatePublicCaches(slug);
     audit("post.updated", `post:${slug}`, gate.user.email, `${gate.user.email} edited post ${updated.title}`, { status: updated.status });

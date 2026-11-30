@@ -1,10 +1,17 @@
 import { Plus, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { getBrokers } from "@/lib/data";
+import { getBrokers, getProperties } from "@/lib/data";
 import BrokerCard from "@/components/BrokerCard";
 
+export const dynamic = "force-dynamic";
+
 export default async function BrokersPage() {
-  const brokers = await getBrokers();
+  const [brokers, properties] = await Promise.all([getBrokers(), getProperties().catch(() => [])]);
+  // Deals = listings this broker is assigned to — the same rule the public
+  // profile uses. The card used to count a stored list that nothing updates
+  // any more, so the number drifted (it said 63 for a broker with 80).
+  const dealCount = (slug: string) =>
+    properties.filter((p) => Array.isArray(p.broker_slugs) && p.broker_slugs.includes(slug)).length;
 
   return (
     <>
@@ -24,7 +31,7 @@ export default async function BrokersPage() {
       <div className="p-8">
         <div className="grid grid-cols-3 gap-5">
           {brokers.map((b) => (
-            <BrokerCard key={b.slug} broker={b} />
+            <BrokerCard key={b.slug} broker={b} deals={dealCount(b.slug)} />
           ))}
           <Link
             href="/admin/brokers/new"

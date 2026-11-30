@@ -1,8 +1,7 @@
 import Link from "next/link";
-import { Sparkles, Image as ImageIcon, Mail, Webhook, ShieldCheck } from "lucide-react";
+import { Sparkles, Image as ImageIcon, Webhook, ShieldCheck } from "lucide-react";
 import { listAllUserAccess, ensureAndGetUserAccess } from "@/lib/access";
 import { isSupabaseConfigured } from "@/lib/supabase";
-import { isNotifyConfigured } from "@/lib/notify";
 
 export const dynamic = "force-dynamic";
 
@@ -39,19 +38,11 @@ export default async function SettingsPage() {
     },
     {
       name: "GoHighLevel",
-      what: "Every website lead is relayed to the GHL workflow",
+      what: "Every website lead is sent here — lead alerts and follow-up happen in GoHighLevel",
       icon: Webhook,
       ok: Boolean(process.env.GHL_WEBHOOK_URL),
       status: process.env.GHL_WEBHOOK_URL ? "Connected" : "Not configured",
       note: process.env.GHL_WEBHOOK_URL ? undefined : "Set GHL_WEBHOOK_URL in Vercel.",
-    },
-    {
-      name: "Lead email alerts",
-      what: "Email to the team the moment a lead comes in",
-      icon: Mail,
-      ok: isNotifyConfigured(),
-      status: isNotifyConfigured() ? `On → ${process.env.LEAD_NOTIFY_TO}` : "Off",
-      note: isNotifyConfigured() ? undefined : "Set RESEND_API_KEY, LEAD_NOTIFY_TO and LEAD_NOTIFY_FROM in Vercel to turn on.",
     },
     {
       name: "Claude (Anthropic)",

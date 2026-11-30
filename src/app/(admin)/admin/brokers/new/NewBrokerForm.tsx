@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, Upload, UserCircle } from "lucide-react";
 import { uploadImage } from "@/lib/client-upload";
+import { BROKER_TITLES } from "@/lib/broker-titles";
 
 function slugify(s: string) {
   return s
@@ -13,6 +14,12 @@ function slugify(s: string) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 80);
+}
+
+/** Turn a failed API response into the sentence the server sent, not a JSON blob. */
+async function readError(r: Response, fallback: string): Promise<string> {
+  const body = (await r.json().catch(() => null)) as { error?: string } | null;
+  return body?.error || `${fallback} (${r.status})`;
 }
 
 export default function NewBrokerForm() {
@@ -24,7 +31,7 @@ export default function NewBrokerForm() {
   const [form, setForm] = useState({
     first_name: "",
     last_name: "",
-    title: "Broker",
+    title: "Commercial Broker",
     email: "",
     phone: "",
     tagline: "",
@@ -45,6 +52,7 @@ export default function NewBrokerForm() {
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>, target: "hero" | "card") {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError(null);
     setUploading(true);
     try {
       const url = await uploadFile(file);
@@ -56,7 +64,7 @@ export default function NewBrokerForm() {
         if (!heroPhoto) setHeroPhoto(url);
       }
     } catch (err) {
-      alert(`Upload failed: ${err instanceof Error ? err.message : err}`);
+      setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -92,8 +100,10 @@ export default function NewBrokerForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error(await r.text());
-      router.push(`/admin/brokers/${slug}`);
+      if (!r.ok) throw new Error(await readError(r, "Could not create the broker"));
+      // Use the address the server actually saved under.
+      const created = (await r.json().catch(() => null)) as { slug?: string } | null;
+      router.push(`/admin/brokers/${created?.slug || slug}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -110,7 +120,7 @@ export default function NewBrokerForm() {
           </Link>
           <div>
             <h1 className="text-lg font-semibold">Add broker</h1>
-            <p className="text-xs text-slate-500">Adds to /our-team and creates an individual broker page</p>
+            <p className="text-xs text-slate-500">Adds them to the Our Team page and creates their own profile page</p>
           </div>
         </div>
         <button onClick={handleSave} disabled={saving || uploading} className="btn-primary text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-50">
@@ -167,12 +177,7 @@ export default function NewBrokerForm() {
             </div>
             <label className="field-label">Title</label>
             <select className="field-input mb-4" value={form.title} onChange={(e) => patch("title", e.target.value)}>
-              <option>Partner / Broker</option>
-              <option>Senior Broker</option>
-              <option>Broker</option>
-              <option>Associate Broker</option>
-              <option>Broker Associate</option>
-              <option>Transaction Coordinator</option>
+              {BROKER_TITLES.map((t) => <option key={t}>{t}</option>)}
             </select>
             <label className="field-label">Tagline (one line shown under name)</label>
             <input className="field-input mb-4" placeholder="North-side multifamily specialist · $80M+ closed since 2018" value={form.tagline} onChange={(e) => patch("tagline", e.target.value)} />
@@ -210,7 +215,7 @@ export default function NewBrokerForm() {
           </div>
           <div className="card p-5">
             <h4 className="font-semibold text-sm mb-2">What happens next</h4>
-            <p className="text-xs text-slate-500">After saving, you&apos;ll land on the full editor with specialties, license #, education, recent transactions, and team-page display order. The broker appears on /our-team within 60 seconds.</p>
+            <p className="text-xs text-slate-500">After saving, you&apos;ll land on the full editor with specialties, license #, education, recent transactions, and team-page display order. The broker is on the Our Team page as soon as they&apos;re created.</p>
           </div>
         </div>
       </form>

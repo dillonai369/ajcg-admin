@@ -5,28 +5,6 @@
 import type { Inquiry } from "./data";
 import { formatDetailValue, humanizeKey } from "./lead-forms";
 
-export function statusLabel(status?: string | null): string {
-  switch ((status || "new").toLowerCase()) {
-    case "contacted": return "Contacted";
-    case "qualified": return "Qualified";
-    case "in progress": return "In progress";
-    case "closed": return "Closed";
-    case "lost": return "Lost";
-    default: return "New";
-  }
-}
-
-export function statusPill(status?: string | null): string {
-  switch ((status || "new").toLowerCase()) {
-    case "contacted": return "pill-blue";
-    case "qualified": return "pill-purple";
-    case "in progress": return "pill-green";
-    case "closed": return "pill-gray";
-    case "lost": return "pill-red";
-    default: return "pill-amber";
-  }
-}
-
 /** "Oct 2, 3:14 PM" in Chicago time; falls back gracefully on bad input. */
 export function formatWhen(iso?: string | null): string {
   if (!iso) return "—";
@@ -41,15 +19,25 @@ export function formatWhen(iso?: string | null): string {
   });
 }
 
+/** A line that is a form field written out as "Label: value" (how older rows stored every field). */
+const DETAIL_LINE_RE = /^[A-Z][\w\s'()/-]{0,40}: /;
+/** Junk line older rows carry from a hidden form input ("Submitting: 0"). */
+const JUNK_LINE_RE = /^submitting:\s*\d*$/i;
+
 /** The visitor's own note, if they wrote one — the first paragraph of `message`. */
 export function leadNote(q: Inquiry): string {
   const m = (q.message || "").trim();
   if (!m) return "";
-  const first = m.split("\n\n")[0].trim();
-  // Legacy rows have no separate note; the whole message is "Label: value"
-  // lines. Treat a first paragraph that looks like one of those as no note.
-  if (/^[A-Z][\w\s'()/-]{0,40}: /.test(first) && !first.includes("\n")) return "";
-  return first;
+  const lines = m
+    .split("\n\n")[0]
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !JUNK_LINE_RE.test(l));
+  if (lines.length === 0) return "";
+  // Legacy rows have no separate note: the whole message is "Label: value"
+  // lines (one or several). A first paragraph made only of those is not a note.
+  if (lines.every((l) => DETAIL_LINE_RE.test(l))) return "";
+  return lines.join("\n");
 }
 
 /**
@@ -75,8 +63,7 @@ export function leadDetails(q: Inquiry): Array<[string, string]> {
     if (idx > 0 && idx < 48) {
       const label = line.slice(0, idx).trim();
       const val = line.slice(idx + 2).trim();
-      // Drop the junk line older rows carry from a hidden form input.
-      if (label.toLowerCase() === "submitting") continue;
+      if (label.toLowerCase() === "submitting") continue; // junk line, see JUNK_LINE_RE
       if (val) out.push([label, val]);
     }
   }

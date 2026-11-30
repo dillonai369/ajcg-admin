@@ -141,14 +141,54 @@ function stripInlineImages<T extends Record<string, unknown>>(obj: T): T {
   return out as T;
 }
 
+/**
+ * Date and whole-number columns reject an empty string. The editors send ""
+ * when someone clears one of these boxes (e.g. deletes a sale date), and the
+ * whole save then failed with a generic "Could not save" — nothing was stored
+ * and nothing said which field was the problem. Blank becomes "no value";
+ * a number typed with extras ("10+", "12 yrs") keeps its leading digits.
+ */
+const DATE_FIELDS = ["sale_date", "joined_date", "published_at"];
+const INT_FIELDS = ["years_in_cre", "deals_closed", "avg_days_on_market", "display_order", "views"];
+
+function normalizeTypes<T extends Record<string, unknown>>(obj: T): T {
+  const out: Record<string, unknown> = { ...obj };
+  for (const key of DATE_FIELDS) {
+    if (key in out && typeof out[key] === "string" && !(out[key] as string).trim()) out[key] = null;
+  }
+  for (const key of INT_FIELDS) {
+    if (!(key in out)) continue;
+    const v = out[key];
+    if (typeof v === "number") {
+      out[key] = Number.isFinite(v) ? Math.trunc(v) : null;
+    } else if (typeof v === "string") {
+      const m = v.replace(/,/g, "").match(/-?\d+/);
+      out[key] = m ? parseInt(m[0], 10) : null;
+    }
+  }
+  return out as T;
+}
+
 export function cleanPropertyInput(body: Record<string, unknown>) {
-  return stripInlineImages(pick(body, PROPERTY_FIELDS));
+  return normalizeTypes(stripInlineImages(pick(body, PROPERTY_FIELDS)));
 }
 export function cleanBrokerInput(body: Record<string, unknown>) {
-  return stripInlineImages(pick(body, BROKER_FIELDS));
+  const out = normalizeTypes(stripInlineImages(pick(body, BROKER_FIELDS)));
+  // display_order is the team-page sort key; a blank must not become null.
+  if ("display_order" in out && out.display_order == null) delete out.display_order;
+  return out;
 }
 export function cleanPostInput(body: Record<string, unknown>) {
-  return stripInlineImages(pick(body, POST_FIELDS));
+  const out = normalizeTypes(stripInlineImages(pick(body, POST_FIELDS)));
+  // The view counter is not something an editor save should ever reset.
+  delete (out as Record<string, unknown>).views;
+  return out;
+}
+
+/** True for Postgres "duplicate key" errors (a record with that URL already exists). */
+export function isDuplicateError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  return e?.code === "23505" || /duplicate key|already exists/i.test(e?.message ?? "");
 }
 
 /** Parse a JSON request body defensively; returns null on failure. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Sparkles, Wand2, Expand, Search, Link as LinkIcon, MessageSquare } from "lucide-react";
+import { Sparkles, Wand2, Expand, Search } from "lucide-react";
 
 async function callAI(action: string, input: string): Promise<string> {
   const r = await fetch("/api/ai", {
@@ -113,11 +113,18 @@ export function AIBlogPanel({
       }
       const out = await callAI(action, input);
       if (action === "seo") {
+        // The model is asked for JSON but often wraps it in a ```json fence or a
+        // sentence; pull out the object rather than dumping the raw reply into
+        // the meta description box.
         try {
-          const parsed = JSON.parse(out);
-          onMetaResult?.(parsed);
+          const match = out.match(/\{[\s\S]*\}/);
+          const parsed = JSON.parse(match ? match[0] : out) as { title?: unknown; description?: unknown };
+          onMetaResult?.({
+            title: typeof parsed.title === "string" ? parsed.title : undefined,
+            description: typeof parsed.description === "string" ? parsed.description : undefined,
+          });
         } catch {
-          onMetaResult?.({ description: out });
+          throw new Error("The AI reply wasn't in the expected format. Click Generate SEO meta again.");
         }
       } else {
         onBodyResult?.(out);
@@ -166,22 +173,6 @@ export function AIBlogPanel({
           className="ai-btn text-xs px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 disabled:opacity-50"
         >
           <Search className="w-3.5 h-3.5" /> {busy === "seo" ? "Generating…" : "Generate SEO meta"}
-        </button>
-        <button
-          type="button"
-          disabled
-          className="ai-btn text-xs px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 opacity-40 cursor-not-allowed"
-          title="Coming soon"
-        >
-          <LinkIcon className="w-3.5 h-3.5" /> Suggest links
-        </button>
-        <button
-          type="button"
-          disabled
-          className="ai-btn text-xs px-3 py-1.5 rounded-lg font-medium flex items-center gap-1.5 opacity-40 cursor-not-allowed"
-          title="Coming soon"
-        >
-          <MessageSquare className="w-3.5 h-3.5" /> Draft from transcript
         </button>
       </div>
       {err ? <div className="text-xs text-red-600 mt-3">{err}</div> : null}

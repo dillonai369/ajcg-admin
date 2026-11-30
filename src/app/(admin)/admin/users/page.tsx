@@ -3,7 +3,7 @@ import { ensureAndGetUserAccess, listAllUserAccess } from "@/lib/access";
 import UsersClient from "./UsersClient";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Users — AJ Commercial Admin" };
+export const metadata = { title: "Users · AJ Commercial Admin" };
 
 export default async function UsersPage() {
   const me = await ensureAndGetUserAccess();

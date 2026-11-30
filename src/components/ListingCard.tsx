@@ -25,7 +25,7 @@ export default function ListingCard({ property }: { property: Property }) {
           <Pill variant={variant}>{statusLabel(property.status)}</Pill>
         </div>
         <div className="absolute bottom-3 right-3 text-white text-xs font-medium opacity-80 z-10">
-          {property.images?.length ?? 0} photos
+          {(property.images?.length ?? 0) === 1 ? "1 photo" : `${property.images?.length ?? 0} photos`}
         </div>
       </div>
       <div className="p-4">

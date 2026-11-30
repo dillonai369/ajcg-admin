@@ -33,11 +33,13 @@ export default function Sidebar({ isSuperAdmin = false }: { isSuperAdmin?: boole
   return (
     <aside className="sidebar w-60 flex-shrink-0 flex flex-col sticky top-0 h-screen overflow-y-auto">
       <div className="px-5 py-6 border-b border-white/10 flex items-center justify-center">
+        {/* The "white" logo keeps the brand-blue "AJ", which all but disappears on
+            this navy sidebar. brightness-0 + invert renders the whole mark white. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/assets/logo/aj-logo-white.png"
           alt="AJ Commercial Group"
-          className="h-12 w-auto"
+          className="h-12 w-auto brightness-0 invert"
         />
       </div>
 

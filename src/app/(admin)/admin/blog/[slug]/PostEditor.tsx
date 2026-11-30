@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { ChangeEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Check, ImagePlus, LayoutList } from "lucide-react";
 import type { Post } from "@/lib/types";
@@ -8,6 +8,8 @@ import { Field, FieldInput, FieldSelect, FieldTextarea, FieldLabel } from "@/com
 import BlockEditor from "@/components/BlockEditor";
 import { AIBlogPanel } from "@/components/AIAssistPanel";
 import DeleteButton from "@/components/DeleteButton";
+import AutoGrowTextarea from "@/components/ui/AutoGrowTextarea";
+import { uploadImage } from "@/lib/client-upload";
 
 const CATEGORY_OPTIONS = [
   "Market Updates",
@@ -48,12 +50,34 @@ export default function PostEditor({ initial }: { initial: Post }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(form),
       });
-      if (!res.ok) throw new Error((await res.json()).error || "Save failed");
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Save failed (${res.status})`);
+      }
       setSavedAt(new Date().toLocaleTimeString());
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setSaving(false);
+    }
+  }
+
+  // Hero image upload. The box below used to say "drop hero image" but was
+  // only a picture of a drop zone — nothing happened. It now uploads.
+  const heroFileRef = useRef<HTMLInputElement | null>(null);
+  const [heroUploading, setHeroUploading] = useState(false);
+  const [heroError, setHeroError] = useState<string | null>(null);
+  async function uploadHero(file: File | undefined) {
+    if (!file) return;
+    setHeroUploading(true);
+    setHeroError(null);
+    try {
+      patch({ hero_image: await uploadImage(file, "blog-images") });
+    } catch (e) {
+      setHeroError((e as Error).message);
+    } finally {
+      setHeroUploading(false);
+      if (heroFileRef.current) heroFileRef.current.value = "";
     }
   }
 
@@ -72,14 +96,16 @@ export default function PostEditor({ initial }: { initial: Post }) {
 
   return (
     <>
-      <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between">
+      <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <Link href="/admin/blog" className="btn-ghost p-2 rounded-lg inline-flex">
             <ArrowLeft className="w-4 h-4" />
           </Link>
           <div>
             <h1 className="text-lg font-semibold">Edit post</h1>
-            <p className="text-xs text-slate-500">Block-based editor · saves on demand</p>
+            <p className="text-xs text-slate-500">
+              {form.status === "published" ? `Live at ajcommercialgroup.com/blog/${form.slug}` : "Draft — not on the website"} · nothing is saved until you click Save
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -98,7 +124,7 @@ export default function PostEditor({ initial }: { initial: Post }) {
             }}
             className="btn-ghost text-sm px-3 py-2 rounded-lg"
           >
-            Preview
+            View on site
           </button>
           <button
             type="button"
@@ -106,7 +132,7 @@ export default function PostEditor({ initial }: { initial: Post }) {
             disabled={saving}
             className="btn-primary text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Publish"}
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </header>
@@ -114,36 +140,69 @@ export default function PostEditor({ initial }: { initial: Post }) {
       <div className="p-8 grid grid-cols-3 gap-6">
         <div className="col-span-2 space-y-4">
           <div className="card p-6">
-            <input
-              className="w-full text-3xl font-semibold mb-3 focus:outline-none placeholder-slate-300"
+            {/* Both wrap onto as many lines as they need. They were single-line
+                inputs, so a normal-length title showed only its first few words. */}
+            <AutoGrowTextarea
+              className="w-full text-3xl font-semibold leading-tight mb-3 focus:outline-none placeholder-slate-300"
               placeholder="Post title…"
+              aria-label="Post title"
               value={form.title}
-              onChange={(e) => patch({ title: e.target.value })}
+              onChange={(e) => patch({ title: e.target.value.replace(/\n/g, " ") })}
             />
-            <input
+            <AutoGrowTextarea
               className="w-full text-base text-slate-600 mb-5 focus:outline-none placeholder-slate-300"
-              placeholder="One-line excerpt (shown in card previews + meta description)"
-              value={form.excerpt}
-              onChange={(e) => patch({ excerpt: e.target.value })}
+              placeholder="Short excerpt (shown on blog cards and in Google results)"
+              aria-label="Excerpt"
+              value={form.excerpt ?? ""}
+              onChange={(e) => patch({ excerpt: e.target.value.replace(/\n/g, " ") })}
             />
 
-            <FieldLabel>Hero image URL</FieldLabel>
-            <FieldInput
-              placeholder="https://…"
-              value={form.hero_image ?? ""}
-              onChange={(e) => patch({ hero_image: e.target.value })}
-              className="mb-2"
+            <FieldLabel>Hero image</FieldLabel>
+            <input
+              ref={heroFileRef}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e: ChangeEvent<HTMLInputElement>) => void uploadHero(e.target.files?.[0])}
             />
             {form.hero_image ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={form.hero_image} alt="" className="rounded-lg mb-2 w-full max-h-64 object-cover" />
+              <div className="mb-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={form.hero_image} alt="" className="rounded-lg mb-2 w-full max-h-64 object-cover" />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => heroFileRef.current?.click()}
+                    disabled={heroUploading}
+                    className="text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    {heroUploading ? "Uploading…" : "Replace photo"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => patch({ hero_image: "" })}
+                    className="text-xs border border-slate-200 px-3 py-1.5 rounded-lg hover:bg-slate-50"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
             ) : (
-              <div className="upload-zone rounded-lg p-6 text-center cursor-pointer mb-2">
+              <div
+                className={`upload-zone rounded-lg p-6 text-center mb-2 ${heroUploading ? "opacity-60 pointer-events-none" : "cursor-pointer"}`}
+                onClick={() => heroFileRef.current?.click()}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  void uploadHero(e.dataTransfer.files?.[0]);
+                }}
+              >
                 <ImagePlus className="w-7 h-7 mx-auto text-slate-400 mb-2" />
-                <div className="text-sm font-medium">Paste a URL above, or drop hero image</div>
-                <div className="text-xs text-slate-500 mt-1">Recommended 1600×900 · auto-optimized</div>
+                <div className="text-sm font-medium">{heroUploading ? "Uploading…" : "Drop a photo here, or click to upload"}</div>
+                <div className="text-xs text-slate-500 mt-1">JPG or PNG · at least 1000px wide · large photos are resized automatically</div>
               </div>
             )}
+            {heroError ? <div className="text-xs text-red-600 mb-2" role="alert">{heroError}</div> : null}
             <FieldInput
               placeholder="Alt text — describe the image for SEO + accessibility"
               value={form.hero_alt ?? ""}
@@ -175,25 +234,43 @@ export default function PostEditor({ initial }: { initial: Post }) {
               });
             }}
           />
+
+          <div className="flex items-center justify-end gap-3">
+            {savedAt ? <span className="text-xs text-emerald-600">Saved at {savedAt}</span> : null}
+            {error ? <span className="text-xs text-red-600">{error}</span> : null}
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="btn-primary text-sm px-5 py-2.5 rounded-lg font-medium disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
         </div>
 
         <div className="space-y-4">
           <div className="card p-5">
-            <h4 className="font-semibold text-sm mb-3">Publish</h4>
+            <h4 className="font-semibold text-sm mb-3">Status</h4>
             <div className="flex items-center justify-between text-sm mb-3">
-              <span className="text-slate-600">Status</span>
+              <span className="text-slate-600">This post is</span>
               <FieldSelect
                 className="!w-auto text-xs !py-1"
                 value={form.status}
                 onChange={(e) => patch({ status: e.target.value })}
               >
-                <option value="draft">Draft</option>
-                <option value="scheduled">Scheduled</option>
+                {/* "Scheduled" was removed: nothing ever published a scheduled post,
+                    so choosing it just hid the post forever. A post left on that old
+                    value still shows it here and stays hidden until changed. */}
+                {form.status !== "draft" && form.status !== "published" ? (
+                  <option value={form.status}>{form.status} (not on the website)</option>
+                ) : null}
+                <option value="draft">Draft (not on the website)</option>
                 <option value="published">Published</option>
               </FieldSelect>
             </div>
-            <button onClick={save} disabled={saving} className="w-full btn-primary text-sm py-2.5 rounded-lg font-semibold mb-2 disabled:opacity-50">
-              {saving ? "Saving…" : "Save post"}
+            <button type="button" onClick={save} disabled={saving} className="w-full btn-primary text-sm py-2.5 rounded-lg font-semibold mb-2 disabled:opacity-50">
+              {saving ? "Saving…" : "Save"}
             </button>
           </div>
 
@@ -201,18 +278,10 @@ export default function PostEditor({ initial }: { initial: Post }) {
             endpoint={`/api/posts/${form.slug}`}
             label={form.title}
             what="post"
-            consequence="It comes off the blog and the sitemap. To only hide it, set the status to Draft instead."
+            consequence="It comes off the blog and the sitemap."
+            hideHint="To hide it without deleting, set its status to Draft instead."
             redirectTo="/admin/blog"
           />
-
-          <div className="card p-5">
-            <h4 className="font-semibold text-sm mb-3">Author</h4>
-            <FieldSelect value={form.author ?? "Joey Batliner"} onChange={(e) => patch({ author: e.target.value })}>
-              <option>Joey Batliner</option>
-              <option>Anthony Munoz</option>
-              <option>Merry Galindo</option>
-            </FieldSelect>
-          </div>
 
           <div className="card p-5">
             <h4 className="font-semibold text-sm mb-3">SEO</h4>

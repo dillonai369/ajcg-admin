@@ -19,6 +19,7 @@ export default function DeleteButton({
   label,
   what,
   consequence,
+  hideHint = "To hide it without deleting, change its status instead.",
   redirectTo,
 }: {
   /** e.g. `/api/properties/${slug}` */
@@ -29,6 +30,8 @@ export default function DeleteButton({
   what: string;
   /** One sentence on what disappears from the public site. */
   consequence: string;
+  /** How to take the record off the site without deleting it. Pass "" when there is no such option. */
+  hideHint?: string;
   /** Admin list page to return to after the delete succeeds. */
   redirectTo: string;
 }) {
@@ -59,7 +62,7 @@ export default function DeleteButton({
       {!open ? (
         <>
           <p className="text-xs text-slate-500 mb-3">
-            Removes this {what} permanently. To hide it without deleting, change its status instead.
+            Removes this {what} permanently.{hideHint ? ` ${hideHint}` : ""}
           </p>
           <button
             type="button"

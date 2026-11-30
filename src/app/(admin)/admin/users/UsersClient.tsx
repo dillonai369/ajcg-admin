@@ -5,25 +5,38 @@ import { useRouter } from "next/navigation";
 import { Check, X, ShieldCheck, Clock, Ban } from "lucide-react";
 import type { UserAccess } from "@/lib/access";
 
+/** Fixed locale + time zone so the server and the browser print the same text. */
+function fmtDate(iso?: string | null): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", year: "numeric" });
+}
+
 export default function UsersClient({ users, myEmail }: { users: UserAccess[]; myEmail: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState<string | null>(null);
   const [list, setList] = useState<UserAccess[]>(users);
+  const [error, setError] = useState<string | null>(null);
 
   async function setStatus(email: string, status: "approved" | "rejected" | "pending") {
     setBusy(email);
+    setError(null);
     try {
       const r = await fetch(`/api/users/${encodeURIComponent(email)}`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) {
+        const body = (await r.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `request failed (${r.status})`);
+      }
       const updated = (await r.json()) as UserAccess;
       setList((prev) => prev.map((u) => (u.email === email ? updated : u)));
       router.refresh();
     } catch (e) {
-      alert(`Failed: ${e instanceof Error ? e.message : "unknown error"}`);
+      setError(`Couldn't update ${email}: ${e instanceof Error ? e.message : "unknown error"}`);
     } finally {
       setBusy(null);
     }
@@ -38,11 +51,14 @@ export default function UsersClient({ users, myEmail }: { users: UserAccess[]; m
       <header className="bg-white border-b border-slate-200 px-8 py-5">
         <h1 className="text-xl font-semibold">Users</h1>
         <p className="text-sm text-slate-500">
-          Approve or reject access to the admin. Pre-approved emails (founders) are pre-seeded.
+          Who can sign in to this admin. Someone new signs up at the sign-in page, then shows here to approve.
         </p>
       </header>
 
       <div className="p-8 space-y-8">
+        {error ? (
+          <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700" role="alert">{error}</div>
+        ) : null}
         {/* Pending */}
         <section>
           <h2 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
@@ -69,7 +85,7 @@ export default function UsersClient({ users, myEmail }: { users: UserAccess[]; m
                         <div className="text-xs text-slate-500">{u.email}</div>
                       </td>
                       <td className="px-5 py-3 text-slate-500">
-                        {u.requested_at ? new Date(u.requested_at).toLocaleString() : "—"}
+                        {fmtDate(u.requested_at)}
                       </td>
                       <td className="px-5 py-3 text-right space-x-2 whitespace-nowrap">
                         <button
@@ -125,7 +141,7 @@ export default function UsersClient({ users, myEmail }: { users: UserAccess[]; m
                         <div className="text-xs text-slate-500">{u.email}</div>
                       </td>
                       <td className="px-5 py-3 text-slate-500">
-                        {u.approved_at ? new Date(u.approved_at).toLocaleDateString() : "—"}
+                        {fmtDate(u.approved_at)}
                       </td>
                       <td className="px-5 py-3">
                         {u.is_super_admin ? (

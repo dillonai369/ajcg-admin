@@ -3,7 +3,7 @@ import { Mail, Phone, Pencil } from "lucide-react";
 import type { Broker } from "@/lib/types";
 import { initials, resolveImageUrl } from "@/lib/utils";
 
-export default function BrokerCard({ broker }: { broker: Broker }) {
+export default function BrokerCard({ broker, deals }: { broker: Broker; deals: number }) {
   const photo = resolveImageUrl(broker.card_photo_url || broker.photo_url);
   return (
     <Link
@@ -26,6 +26,7 @@ export default function BrokerCard({ broker }: { broker: Broker }) {
         <div className="font-semibold flex items-center justify-center gap-2">
           {broker.name}
           {broker.is_partner ? <span className="pill pill-blue">Partner</span> : null}
+          {broker.show_on_team_page === false ? <span className="pill pill-amber">Hidden</span> : null}
         </div>
         <div className="text-xs text-slate-500">{broker.title}</div>
       </div>
@@ -44,7 +45,7 @@ export default function BrokerCard({ broker }: { broker: Broker }) {
       <div className="px-5 py-3 border-t border-slate-100 flex items-center justify-between text-xs">
         <div>
           <span className="text-slate-500">Deals:</span>{" "}
-          <span className="font-semibold">{broker.track_record?.length ?? 0}</span>
+          <span className="font-semibold">{deals}</span>
         </div>
         <span className="btn-ghost p-1.5 rounded">
           <Pencil className="w-3.5 h-3.5" />

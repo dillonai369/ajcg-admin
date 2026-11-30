@@ -57,18 +57,28 @@ export default function ListingEditor({ initial }: { initial: Property }) {
     setForm((f) => ({ ...f, ...p }));
   }
 
-  async function saveWithStatus(statusOverride?: string) {
+  // What the website is showing right now — only changes when a save succeeds.
+  const [savedStatus, setSavedStatus] = useState((initial.status || "draft").toLowerCase().trim());
+
+  // One Save. It stores the form exactly as shown and never changes the status
+  // on its own. There used to be a "Save draft" button next to it that quietly
+  // set the status to Draft — on a live listing that took the page off the
+  // website (404) with no warning. Status now changes only through the Status
+  // dropdown, which says so when Draft is picked.
+  async function save() {
     setSaving(true);
     setError(null);
     try {
-      const payload = statusOverride ? { ...form, status: statusOverride } : form;
       const res = await fetch(`/api/properties/${form.slug}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(form),
       });
-      if (!res.ok) throw new Error((await res.json()).error || "Save failed");
-      if (statusOverride) patch({ status: statusOverride });
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `Save failed (${res.status})`);
+      }
+      setSavedStatus(form.status);
       setSavedAt(new Date().toLocaleTimeString());
     } catch (e) {
       setError((e as Error).message);
@@ -76,8 +86,6 @@ export default function ListingEditor({ initial }: { initial: Property }) {
       setSaving(false);
     }
   }
-  const save = () => saveWithStatus();
-  const saveDraft = () => saveWithStatus("draft");
 
   function addBrokerSlug(slug: string) {
     if (!slug) return;
@@ -104,7 +112,7 @@ export default function ListingEditor({ initial }: { initial: Property }) {
 
   return (
     <>
-      <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between">
+      <header className="bg-white border-b border-slate-200 px-8 py-4 flex items-center justify-between sticky top-0 z-20">
         <div className="flex items-center gap-3">
           <Link href="/admin/listings" className="btn-ghost p-2 rounded-lg inline-flex">
             <ArrowLeft className="w-4 h-4" />
@@ -112,8 +120,8 @@ export default function ListingEditor({ initial }: { initial: Property }) {
           <div>
             <h1 className="text-lg font-semibold">{form.name}</h1>
             <p className="text-xs text-slate-500">
-              {form.status === "draft"
-                ? "Draft — hidden from the website until you change the status"
+              {savedStatus === "draft"
+                ? "Draft — hidden from the website until you change the status and save"
                 : `Live at ajcommercialgroup.com/property/${form.slug}`}
             </p>
           </div>
@@ -123,14 +131,6 @@ export default function ListingEditor({ initial }: { initial: Property }) {
           {error ? <span className="text-xs text-red-600">{error}</span> : null}
           <button
             type="button"
-            onClick={saveDraft}
-            disabled={saving}
-            className="btn-ghost text-sm px-3 py-2 rounded-lg disabled:opacity-50"
-          >
-            Save draft
-          </button>
-          <button
-            type="button"
             onClick={() => {
               import("@/lib/utils").then(({ publicSiteUrl }) => {
                 window.open(publicSiteUrl(`/property/${form.slug}`), "_blank", "noopener,noreferrer");
@@ -138,7 +138,7 @@ export default function ListingEditor({ initial }: { initial: Property }) {
             }}
             className="text-sm px-3 py-2 rounded-lg border border-slate-200 hover:bg-slate-50"
           >
-            Preview
+            View on site
           </button>
           <button
             type="button"
@@ -146,7 +146,7 @@ export default function ListingEditor({ initial }: { initial: Property }) {
             disabled={saving}
             className="btn-primary text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-50"
           >
-            {saving ? "Saving…" : "Publish to site"}
+            {saving ? "Saving…" : "Save"}
           </button>
         </div>
       </header>
@@ -181,6 +181,11 @@ export default function ListingEditor({ initial }: { initial: Property }) {
                   {!STATUS_VALUES.has(form.status) ? <option value={form.status}>{form.status}</option> : null}
                   {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </FieldSelect>
+                {form.status === "draft" && savedStatus !== "draft" ? (
+                  <p className="text-xs text-amber-700 mt-1.5">
+                    Draft takes this listing off the website when you save.
+                  </p>
+                ) : null}
               </Field>
               <Field label="Property type">
                 <FieldSelect value={form.type || "Multifamily"} onChange={(e) => patch({ type: e.target.value })}>
@@ -295,6 +300,19 @@ export default function ListingEditor({ initial }: { initial: Property }) {
               onResult={(out) => patch({ description: out })}
             />
           </div>
+
+          <div className="flex items-center justify-end gap-3">
+            {savedAt ? <span className="text-xs text-emerald-600">Saved at {savedAt}</span> : null}
+            {error ? <span className="text-xs text-red-600">{error}</span> : null}
+            <button
+              type="button"
+              onClick={save}
+              disabled={saving}
+              className="btn-primary text-sm px-5 py-2.5 rounded-lg font-medium disabled:opacity-50"
+            >
+              {saving ? "Saving…" : "Save"}
+            </button>
+          </div>
         </div>
 
         <div className="space-y-4">
@@ -394,24 +412,12 @@ export default function ListingEditor({ initial }: { initial: Property }) {
             </p>
           </div>
 
-          <div className="card p-5">
-            <h4 className="font-semibold text-sm mb-3">Documents</h4>
-            <p className="text-xs text-slate-500 mb-3">OM, rent roll, T-12 — coming soon</p>
-            <button
-              type="button"
-              disabled
-              className="text-xs border border-slate-200 px-3 py-2 rounded-lg w-full flex items-center justify-center gap-1 opacity-40 cursor-not-allowed text-slate-500"
-              title="Document upload coming in a follow-up release"
-            >
-              Upload document (coming soon)
-            </button>
-          </div>
-
           <DeleteButton
             endpoint={`/api/properties/${form.slug}`}
             label={form.name}
             what="listing"
             consequence="It comes off the website, Recently Sold, every broker's transaction list, and the sitemap."
+            hideHint="To hide it without deleting, set its status to Draft instead."
             redirectTo="/admin/listings"
           />
         </div>

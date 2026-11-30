@@ -15,6 +15,12 @@ function slugify(s: string) {
     .slice(0, 80);
 }
 
+/** Turn a failed API response into the sentence the server sent, not a JSON blob. */
+async function readError(r: Response, fallback: string): Promise<string> {
+  const body = (await r.json().catch(() => null)) as { error?: string } | null;
+  return body?.error || `${fallback} (${r.status})`;
+}
+
 export default function NewListingForm() {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -56,13 +62,14 @@ export default function NewListingForm() {
   async function handleHero(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    setError(null);
     setUploading(true);
     try {
       const url = await uploadFile(file);
       setHeroImage(url);
       if (images.length === 0) setImages([url]);
     } catch (err) {
-      alert(`Upload failed: ${err instanceof Error ? err.message : err}`);
+      setError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -71,16 +78,26 @@ export default function NewListingForm() {
   async function handleGallery(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
+    setError(null);
     setUploading(true);
-    try {
-      const urls = await Promise.all(files.map(uploadFile));
-      setImages((prev) => [...prev, ...urls]);
-      if (!heroImage && urls[0]) setHeroImage(urls[0]);
-    } catch (err) {
-      alert(`Upload failed: ${err instanceof Error ? err.message : err}`);
-    } finally {
-      setUploading(false);
+    // One at a time, keeping every photo that worked: a single bad file (too
+    // small, HEIC) used to throw away the whole batch.
+    const urls: string[] = [];
+    const failed: string[] = [];
+    for (const file of files) {
+      try {
+        urls.push(await uploadFile(file));
+      } catch (err) {
+        failed.push(`${file.name}: ${err instanceof Error ? err.message : "upload failed"}`);
+      }
     }
+    if (urls.length) {
+      setImages((prev) => [...prev, ...urls]);
+      if (!heroImage) setHeroImage(urls[0]);
+    }
+    if (failed.length) setError(failed.join(" "));
+    setUploading(false);
+    e.target.value = "";
   }
 
   function removeImage(url: string) {
@@ -98,11 +115,15 @@ export default function NewListingForm() {
     setSaving(true);
     try {
       const slug = slugify(form.name);
+      // The website and the full editor both treat the FIRST photo as the hero,
+      // so put the chosen hero first rather than only naming it.
+      const hero = heroImage || images[0] || "";
+      const ordered = hero ? [hero, ...images.filter((u) => u !== hero)] : images;
       const body = {
         ...form,
         slug,
-        hero_image: heroImage || images[0] || "",
-        images,
+        hero_image: hero,
+        images: ordered,
         sale_date: form.sale_date || null,
       };
       const r = await fetch("/api/properties", {
@@ -110,8 +131,10 @@ export default function NewListingForm() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!r.ok) throw new Error(await r.text());
-      router.push(`/admin/listings/${slug}`);
+      if (!r.ok) throw new Error(await readError(r, "Could not create the listing"));
+      // Use the address the server actually saved under.
+      const created = (await r.json().catch(() => null)) as { slug?: string } | null;
+      router.push(`/admin/listings/${created?.slug || slug}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
@@ -128,7 +151,7 @@ export default function NewListingForm() {
           </Link>
           <div>
             <h1 className="text-lg font-semibold">New listing</h1>
-            <p className="text-xs text-slate-500">Add a property — publishes to the live site within 60 seconds</p>
+            <p className="text-xs text-slate-500">Add a property. It&apos;s on the website as soon as you create it, unless the status is Draft.</p>
           </div>
         </div>
         <button
@@ -136,7 +159,7 @@ export default function NewListingForm() {
           disabled={saving || uploading}
           className="btn-primary text-sm px-4 py-2 rounded-lg font-medium disabled:opacity-50"
         >
-          {saving ? "Saving..." : "Save & continue"}
+          {saving ? "Saving..." : uploading ? "Uploading photos..." : "Create listing"}
         </button>
       </header>
 
@@ -151,7 +174,7 @@ export default function NewListingForm() {
               <input type="file" accept="image/*" multiple className="hidden" onChange={handleGallery} disabled={uploading} />
               <Upload className="w-7 h-7 mx-auto text-slate-400 mb-2" />
               <div className="text-sm font-medium">{uploading ? "Uploading..." : "Click to upload one or more photos"}</div>
-              <div className="text-xs text-slate-500 mt-1">First photo becomes the hero · stored in Supabase</div>
+              <div className="text-xs text-slate-500 mt-1">JPG or PNG · at least 1200px wide · large photos are resized automatically · the first photo is the main one</div>
             </label>
             {images.length > 0 ? (
               <div className="grid grid-cols-4 gap-3 mt-4">
@@ -193,7 +216,7 @@ export default function NewListingForm() {
                   <option value="for sale">For Sale</option>
                   <option value="under contract">Under Contract</option>
                   <option value="sold">Sold</option>
-                  <option value="draft">Draft</option>
+                  <option value="draft">Draft (hidden from website)</option>
                 </select>
               </div>
               <div>
@@ -269,7 +292,7 @@ export default function NewListingForm() {
           </div>
           <div className="card p-5">
             <h4 className="font-semibold text-sm mb-2">What happens next</h4>
-            <p className="text-xs text-slate-500">After saving, you&apos;ll land on the full editor where you can add highlights, assign brokers, set SEO fields, etc. The listing publishes to the live site within 60 seconds.</p>
+            <p className="text-xs text-slate-500">After saving, you&apos;ll land on the full editor where you can add highlights, assign brokers, set SEO fields, etc. The listing is on the website as soon as it&apos;s created, unless you chose Draft.</p>
           </div>
         </div>
       </form>
