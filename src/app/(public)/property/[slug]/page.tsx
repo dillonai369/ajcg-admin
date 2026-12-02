@@ -221,10 +221,10 @@ export default async function PropertyPage({ params }: { params: Promise<{ slug:
                 <h2>Sales Team</h2>
               </div>
               <div className="property-brokers-cards">
-                {team.map((b, i) => {
-                  // Wording per the client (Mary, 2026-11): lead broker is the "Transacting
-                  // Broker"; everyone after stays "Co-Broker".
-                  const label = i === 0 ? "Transacting Broker" : "Co-Broker";
+                {team.map((b) => {
+                  // Wording per the client (Mary, 2026-12-02): every broker on a deal is
+                  // just "Broker" — no lead/co-broker distinction.
+                  const label = "Broker";
                   const photo = brokerCardPhoto(b);
                   return (
                     <Link key={b.slug} href={`/broker/${b.slug}`} className="property-broker property-broker-link">
