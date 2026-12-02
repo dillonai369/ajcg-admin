@@ -142,7 +142,7 @@ export default async function BrokerPage({ params }: { params: Promise<{ slug: s
               <h2>Recent transactions closed by {broker.name.split(" ")[0]}</h2>
               <p style={{ color: "var(--ink-soft)", fontSize: 16, marginTop: 14 }}>
                 A representative sample of multifamily deals {broker.name.split(" ")[0]} has been involved in — as
-                listing broker or co-broker.
+                transacting broker or co-broker.
               </p>
             </div>
             <div className="city-grid" style={{ marginTop: 50 }}>

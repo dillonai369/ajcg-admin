@@ -77,7 +77,7 @@ function brokerCardPhoto(b: Broker) {
  *  • property-body grid: left content (description + highlights),
  *    right "Key Details" card built from optional fields.
  *  • Optional photo gallery (when images.length > 1).
- *  • Optional Listing Team strip if property.broker_slugs contains broker slugs.
+ *  • Optional Sales Team strip if property.broker_slugs contains broker slugs.
  *  • Closing CTA.
  */
 export default async function PropertyPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -93,7 +93,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ slug:
   const hero = optimizedImage(property.hero_image || property.images?.[0], 1920);
   const galleryImages = (property.images || []).filter((url) => url && url !== property.hero_image);
 
-  // Listing team — look up broker docs by slug.
+  // Sales team — look up broker docs by slug.
   let team: Broker[] = [];
   if (property.broker_slugs && property.broker_slugs.length > 0) {
     const allBrokers = await getBrokers();
@@ -217,7 +217,8 @@ export default async function PropertyPage({ params }: { params: Promise<{ slug:
           {team.length > 0 && (
             <div className="property-brokers-row">
               <div className="property-brokers-head">
-                <h2>Listing Team</h2>
+                {/* Heading wording per the client (Mary, 2026-12-02): "Sales Team". */}
+                <h2>Sales Team</h2>
               </div>
               <div className="property-brokers-cards">
                 {team.map((b, i) => {
@@ -260,7 +261,7 @@ export default async function PropertyPage({ params }: { params: Promise<{ slug:
                 <>
                   <h2>Ask about {property.name}</h2>
                   <p className="form-lede">
-                    Request the offering memorandum, financials, or a showing. Goes straight to the listing broker.
+                    Request the offering memorandum, financials, or a showing. Goes straight to our sales team.
                   </p>
                 </>
               }
